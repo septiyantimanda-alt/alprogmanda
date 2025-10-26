@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Aviation Interactive — Flight Finder</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-sA+e2rj3XkG2Ggq6p2Zb1xkz5Q1bQ6m8f6d9m0w6p2I=" crossorigin=""/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://kit.fontawesome.com/a2d9b8f7b6.js" crossorigin="anonymous"></script>
+  <style>
+    :root{--bg:#071428;--card:#0f2740;--accent:#00a3ff;--muted:#9fb1c8;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#021423);color:#e6f2fb;min-height:100vh}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;background:linear-gradient(90deg,rgba(255,255,255,0.02),transparent);backdrop-filter: blur(6px)}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#6ecbff);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.5)}
+    .logo i{transform:rotate(-20deg);font-size:20px;color:#012235}
+    h1{font-size:16px;margin:0}
+    .tag{font-size:12px;color:var(--muted)}
+    main{padding:28px;display:grid;grid-template-columns:1fr 420px;gap:22px}
+
+    /* Search card */
+    .search-card{background:var(--card);padding:18px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.03)}
+    .row{display:flex;gap:10px;margin-bottom:12px}
+    label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+    select,input[type=date]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    button.primary{background:linear-gradient(90deg,var(--accent),#7fe0ff);color:#012235;border:none;padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+    .results{margin-top:16px}
+    .flight{background:var(--glass);padding:12px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;border:1px solid rgba(255,255,255,0.02);margin-bottom:10px}
+    .flight .meta{display:flex;gap:12px;align-items:center}
+    .pill{background:rgba(255,255,255,0.03);padding:6px 8px;border-radius:8px;font-size:12px}
+    .price{font-weight:800;font-size:18px}
+    .small{font-size:12px;color:var(--muted)}
+
+    /* Map & panel */
+    #map{height:540px;border-radius:12px;border:1px solid rgba(255,255,255,0.03);overflow:hidden}
+    .panel{background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+
+    /* modal */
+    .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,12,0.6);z-index:999;visibility:hidden;opacity:0;transition:all .2s}
+    .modal.show{visibility:visible;opacity:1}
+    .modal .box{width:760px;background:linear-gradient(180deg,#071b2b,#071428);padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+
+    footer{padding:18px 28px;color:var(--muted);font-size:13px;text-align:center}
+
+    @media (max-width:980px){main{grid-template-columns:1fr;padding:18px}#map{height:320px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo"><i class="fa-solid fa-plane"></i></div>
+      <div>
+        <h1>Aviation Interactive</h1>
+        <div class="tag">Temukan penerbangan & jelajahi rute — demo interaktif</div>
+      </div>
+    </div>
+    <div class="user small">Selamat datang — mode demo</div>
+  </header>
+
+  <main>
+    <section>
+      <div class="search-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <strong style="font-size:16px">Cari Penerbangan</strong>
+          <div class="small">Contoh data & interaksi</div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1">
+            <label for="from">Bandara Keberangkatan</label>
+            <select id="from"></select>
+          </div>
+          <div style="flex:1">
+            <label for="to">Bandara Tujuan</label>
+            <select id="to"></select>
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label for="date">Tanggal</label>
+            <input type="date" id="date">
+          </div>
+          <div style="flex:1">
+            <label>&nbsp;</label>
+            <button class="primary" id="searchBtn"><i class="fa-solid fa-magnifying-glass"></i> Cari</button>
+          </div>
+        </div>
+
+        <div class="results" id="results">
+          <div class="small">Hasil pencarian akan tampil di sini</div>
+        </div>
+      </div>
+
+      <div style="margin-top:18px">
+        <div class="panel">
+          <strong>Tips Interaktif</strong>
+          <ul class="small">
+            <li>Pilih bandara keberangkatan dan tujuan lalu klik <em>Cari</em>.</li>
+            <li>Klik <em>Tampilkan Rute</em> pada kartu penerbangan untuk melihat jalur di peta.</li>
+            <li>Ini demo — data fiktif; dapat dikembangkan ke API nyata (IATA/airline APIs).</li>
+          </ul>
+        </div>
+      </div>
+
+    </section>
+
+    <aside>
+      <div class="panel" style="margin-bottom:12px">
+        <strong style="display:block;margin-bottom:8px">Peta Rute</strong>
+        <div id="map"></div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <strong style="display:block;margin-bottom:8px">Statistik Singkat</strong>
+        <div class="small">Penerbangan tersimpan: <span id="count">0</span></div>
+        <div style="height:8px"></div>
+        <div class="small">Harga termurah saat ini: <strong id="minPrice">-</strong></div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="modal" id="modal">
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <strong id="modalTitle">Detail Penerbangan</strong>
+        <button id="closeModal" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="modalBody" class="small"></div>
+      <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px">
+        <button id="showRouteBtn" class="primary">Tampilkan Rute</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Demo interaktif — bukan sistem reservasi nyata. Data fiktif untuk keperluan visualisasi.
+  </footer>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-kx7rVQ3sR9+6lV6Z6s5G1k3dQkM0z0p6p2mVYJ6b8dM=" crossorigin=""></script>
+
+  <script>
+    // --- Sample airports (IATA, name, coords) ---
+    const airports = [
+      { code: 'CGK', name: 'Soekarno–Hatta Intl (CGK)', lat: -6.1275, lon: 106.6559 },
+      { code: 'HLP', name: 'Halim Perdanakusuma (HLP)', lat: -6.2665, lon: 106.8903 },
+      { code: 'DPS', name: 'Ngurah Rai (DPS)', lat: -8.7481, lon: 115.1675 },
+      { code: 'SUB', name: 'Juanda (SUB)', lat: -7.3797, lon: 112.7878 },
+      { code: 'KNO', name: 'Kualanamu (KNO)', lat: 3.6426, lon: 98.8857 }
+    ];
+
+    // --- Sample flights (fiktif) ---
+    const flights = [
+      { id: 'GA-421', airline: 'Garuda Indonesia', from: 'CGK', to: 'DPS', departTime: '08:20', arriveTime: '10:45', duration: '2h25m', price: 1500000, stops: 0 },
+      { id: 'JT-102', airline: 'Lion Air', from: 'CGK', to: 'SUB', departTime: '09:00', arriveTime: '10:10', duration: '1h10m', price: 650000, stops: 0 },
+      { id: 'QG-221', airline: 'Citilink', from: 'HLP', to: 'KNO', departTime: '11:30', arriveTime: '13:50', duration: '2h20m', price: 800000, stops: 0 },
+      { id: 'JT-204', airline: 'Lion Air', from: 'KNO', to: 'CGK', departTime: '14:00', arriveTime: '16:30', duration: '2h30m', price: 720000, stops: 0 },
+      { id: 'GA-777', airline: 'Garuda Indonesia', from: 'SUB', to: 'DPS', departTime: '06:00', arriveTime: '07:20', duration: '1h20m', price: 400000, stops: 0 },
+      { id: 'QG-301', airline: 'Citilink', from: 'CGK', to: 'KNO', departTime: '18:45', arriveTime: '21:15', duration: '2h30m', price: 980000, stops: 1 }
+    ];
+
+    // --- Initialize selects ---
+    const fromSelect = document.getElementById('from');
+    const toSelect = document.getElementById('to');
+    airports.forEach(a => {
+      const opt1 = document.createElement('option'); opt1.value = a.code; opt1.textContent = `${a.code} — ${a.name}`;
+      const opt2 = opt1.cloneNode(true);
+      fromSelect.appendChild(opt1); toSelect.appendChild(opt2);
+    });
+    fromSelect.value = 'CGK'; toSelect.value = 'DPS';
+
+    // --- Map setup ---
+    const map = L.map('map', { zoomControl:true }).setView([-2.5, 118], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+    // airport markers
+    const airportMarkers = {};
+    airports.forEach(a => {
+      const m = L.marker([a.lat,a.lon]).addTo(map).bindPopup(`<strong>${a.code}</strong><br>${a.name}`);
+      airportMarkers[a.code] = m;
+    });
+
+    // helper: find airport coords
+    function coords(code){ const a = airports.find(x=>x.code===code); return a ? [a.lat,a.lon] : null }
+
+    // draw route layer group
+    const routeLayer = L.layerGroup().addTo(map);
+    let animMarker;
+
+    // --- Search logic ---
+    const resultsEl = document.getElementById('results');
+    const countEl = document.getElementById('count');
+    const minPriceEl = document.getElementById('minPrice');
+
+    function renderResults(list){
+      resultsEl.innerHTML = '';
+      if(!list.length){ resultsEl.innerHTML = '<div class="small">Tidak ada penerbangan yang cocok.</div>'; countEl.textContent = 0; minPriceEl.textContent = '-'; return }
+      countEl.textContent = list.length;
+      minPriceEl.textContent = 'IDR ' + new Intl.NumberFormat('id-ID').format(Math.min(...list.map(f=>f.price)));
+
+      list.forEach(f => {
+        const el = document.createElement('div'); el.className = 'flight';
+        el.innerHTML = `
+          <div class="meta">
+            <div style="min-width:72px">
+              <div style="font-weight:700">${f.id}</div>
+              <div class="small">${f.airline}</div>
+            </div>
+            <div>
+              <div style="font-weight:700">${f.from} → ${f.to}</div>
+              <div class="small">${f.departTime} — ${f.arriveTime} • ${f.duration}</div>
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div class="price">IDR ${new Intl.NumberFormat('id-ID').format(f.price)}</div>
+            <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end">
+              <button class="pill" data-id="${f.id}" onclick="showDetails('${f.id}')">Detail</button>
+              <button class="pill" onclick="showRoute('${f.id}')">Tampilkan Rute</button>
+            </div>
+          </div>
+        `;
+        resultsEl.appendChild(el);
+      })
+    }
+
+    // initial render (all)
+    renderResults(flights);
+
+    document.getElementById('searchBtn').addEventListener('click', ()=>{
+      const from = fromSelect.value; const to = toSelect.value;
+      const date = document.getElementById('date').value; // not used for filtering in demo
+      const filtered = flights.filter(f => f.from === from && f.to === to);
+      renderResults(filtered);
+    });
+
+    // modal behaviour
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    const showRouteBtn = document.getElementById('showRouteBtn');
+    let currentFlightId = null;
+
+    window.showDetails = function(id){
+      const f = flights.find(x=>x.id===id);
+      if(!f) return;
+      currentFlightId = id;
+      modalTitle.textContent = `${f.airline} — ${f.id}`;
+      modalBody.innerHTML = `
+        <div><strong>Rute:</strong> ${f.from} → ${f.to}</div>
+        <div><strong>Waktu:</strong> ${f.departTime} — ${f.arriveTime} (${f.duration})</div>
+        <div><strong>Harga:</strong> IDR ${new Intl.NumberFormat('id-ID').format(f.price)}</div>
+        <div><strong>Transit:</strong> ${f.stops}</div>
+        <div style="margin-top:8px" class="small">Contoh data. Untuk koneksi nyata, integrasikan API maskapai atau GDS.</div>
+      `;
+      modal.classList.add('show');
+    }
+
+    document.getElementById('closeModal').addEventListener('click', ()=>{ modal.classList.remove('show') });
+
+    showRouteBtn.addEventListener('click', ()=>{ if(currentFlightId) showRoute(currentFlightId); modal.classList.remove('show') });
+
+    // show route on map
+    window.showRoute = function(id){
+      const f = flights.find(x=>x.id===id); if(!f) return;
+      routeLayer.clearLayers(); if(animMarker) { try{ map.removeLayer(animMarker) }catch(e){} animMarker=null }
+
+      const c1 = coords(f.from); const c2 = coords(f.to);
+      if(!c1||!c2) return;
+      const line = L.polyline([c1,c2], { weight:4, opacity:0.8 }).addTo(routeLayer);
+      L.marker(c1).addTo(routeLayer).bindPopup(`${f.from}`);
+      L.marker(c2).addTo(routeLayer).bindPopup(`${f.to}`);
+      map.fitBounds(line.getBounds().pad(0.5));
+
+      // simple animation: moving plane marker along the line
+      const latlngs = line.getLatLngs();
+      let idx = 0;
+      const planeIcon = L.divIcon({ className: 'plane-icon', html: '<i class="fa-solid fa-plane" style="transform:rotate(30deg);font-size:18px;color:#012235;background:linear-gradient(90deg,var(--accent),#6ecbff);padding:6px;border-radius:8px"></i>', iconSize: [32,32] });
+      animMarker = L.marker(latlngs[0], { icon: planeIcon }).addTo(map);
+      const steps = 120; // smoothness
+      const path = [];
+      // create interpolated points
+      for(let i=0;i<latlngs.length-1;i++){
+        const a = latlngs[i], b = latlngs[i+1];
+        for(let s=0;s<steps;s++){
+          const t = s/steps;
+          path.push([ a.lat + (b.lat-a.lat)*t, a.lng + (b.lng-a.lng)*t ]);
+        }
+      }
+      let pidx = 0;
+      const iv = setInterval(()=>{
+        if(!animMarker) { clearInterval(iv); return }
+        if(pidx>=path.length){ clearInterval(iv); return }
+        animMarker.setLatLng(path[pidx]); pidx++;
+      }, 20);
+
+    }
+
+    // small UX: open first matching route on page load demo
+    document.addEventListener('DOMContentLoaded', ()=>{
+      const demo = flights[0]; if(demo) showRoute(demo.id);
+    });
+
+  </script>
+</body>
+</html>
